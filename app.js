@@ -225,6 +225,23 @@
       if (!g) G.posts.push({ id: p.id, compte: p.compte, poste_le: p.poste_le, vues: p.vues, completion: null, description: p.description, nom: null });
       else if (p.vues != null && (g.vues == null || p.vues > g.vues)) g.vues = p.vues;
     });
+    // À poster : vues des carrousels postés. Le PC relie un carrousel à son post par l'heure de publication ;
+    // s'il ne l'a pas encore fait (« C'est posté » cliqué, PC éteint), on prend le post du compte le plus proche
+    // du clic (6 h avant à 1 h après) qu'aucun autre carrousel n'a déjà.
+    const parHeure = {}, pris = new Set();
+    G.posts.forEach(p => { parHeure[p.compte + ' ' + p.poste_le] = p; });
+    (S.cars || []).forEach(car => {
+      const p = car.poste && parHeure[car.compte + ' ' + car.poste.poste_le];
+      if (!p) return;
+      pris.add(p.id);
+      if (p.vues != null && (car.poste.vues == null || p.vues > car.poste.vues)) car.poste = Object.assign({}, car.poste, { vues: p.vues });
+    });
+    (S.cars || []).filter(car => car.etat !== 'poste' && car.marque_poste && !car.poste).forEach(car => {
+      const m = Date.parse(car.marque_poste), ecart = p => Math.abs(m - (parseLocal(p.poste_le) || 0));
+      const p = G.posts.filter(p => p.compte === car.compte && !pris.has(p.id) && parseLocal(p.poste_le)
+        && +parseLocal(p.poste_le) <= m + 36e5 && +parseLocal(p.poste_le) >= m - 6 * 36e5).sort((a, b) => ecart(a) - ecart(b))[0];
+      if (p) { pris.add(p.id); car.direct = { poste_le: p.poste_le, vues: p.vues }; }
+    });
     if (D.installs && (!G.installs || (D.installs.maj || '') > (G.installs.maj || ''))) G.installs = D.installs;
     Object.keys(S.stats).filter(k => k.startsWith('direct:')).forEach(k => {
       const c = k.slice(7), X = S.stats[k];
@@ -345,6 +362,10 @@
       const p = c.poste || {}, d = parseLocal(p.poste_le);
       return { cls: 'done', txt: 'Posté ' + (d ? dDay(isoD(d)).toLowerCase() + ' à ' + hm(p.poste_le.slice(11, 16)) : '') + (p.vues != null ? ' · ' + fmt(p.vues) + ' vues' : '') };
     }
+    if (c.marque_poste && c.direct) {
+      const d = parseLocal(c.direct.poste_le);
+      return { cls: 'done', txt: 'Posté ' + (d ? dDay(isoD(d)).toLowerCase() + ' à ' + hm(c.direct.poste_le.slice(11, 16)) : '') + (c.direct.vues != null ? ' · ' + fmt(c.direct.vues) + ' vues' : '') };
+    }
     if (c.marque_poste) return { cls: 'done', txt: 'Marqué posté · stats au prochain relevé' };
     if (c.date_prevue) {
       const late = c.date_prevue < today() || (c.date_prevue === today() && c.heure_prevue && c.heure_prevue < new Date().toTimeString().slice(0, 5));
@@ -406,7 +427,7 @@
       <div class="hero-body">
         <div class="chips">${multi() ? `<span class="chip">${dot(c.compte)}${esc(acc.court)} · ${esc(acc.nom)}</span>` : ''}<span class="chip ${w.cls === 'soon' ? 'when' : w.cls === 'late' ? 'late' : w.cls === 'done' ? 'done' : ''}">${esc(w.txt)}</span>${c.telecharge ? `<span class="chip">Téléchargé ${esc(ago(new Date(c.telecharge)))}</span>` : ''}</div>
         <h2>${esc(c.nom)}</h2>
-        ${c.etat === 'poste' && p.vues != null ? `<p class="facts"><span><b>${fmt(p.vues)}</b> vues</span><span><b>${pct(p.completion)}</b> vont jusqu’au bout</span></p>` : ''}
+        ${c.etat === 'poste' && p.vues != null ? `<p class="facts"><span><b>${fmt(p.vues)}</b> vues</span><span><b>${pct(p.completion)}</b> vont jusqu’au bout</span></p>` : c.direct && c.direct.vues != null ? `<p class="facts"><span><b>${fmt(c.direct.vues)}</b> vues</span><span>le reste au prochain relevé du PC</span></p>` : ''}
         <div class="actions">${posted && c.etat === 'poste' ? '' : prim}${posted && c.etat === 'poste' ? '' : sec}${mark}</div>
         <p class="progress" id="prog" role="status"></p>
         <div class="field"><div class="field-head"><b>Titre</b><span class="len">${[...titre].length}/90</span><span class="sp"></span><button type="button" class="mini" data-do="ctitre">Copier</button></div><p>${esc(titre)}</p></div>
