@@ -52,7 +52,7 @@
 
   /* ---------- Petits outils ---------- */
   let toastT = 0;
-  function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2600); }
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, Math.max(2600, msg.length * 55)); }
   async function copy(text, what) {
     try { await navigator.clipboard.writeText(text); }
     catch (e) { const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (x) { /* ignore */ } ta.remove(); }
@@ -263,8 +263,12 @@
         throw new Error(m);
       }
       await load(true); renderNav(); renderTab(true);
-      if (data && data.deja) toast(`Déjà à jour (relevé il y a moins de 4 min)`);
-      else toast(`Stats actualisées : ${data && data.posts != null ? data.posts + ' posts relevés' : 'ok'}`);
+      if (data && data.deja) {
+        const s = Math.max(0, Math.round((Date.now() - Date.parse(data.maj)) / 1000));
+        toast(`Déjà à jour : relevé fait il y a ${s < 60 ? s + ' s' : Math.round(s / 60) + ' min'} (réessaie dans ${data.attendre_s} s pour un nouveau)`);
+      } else if (data && data.comptes_ok != null && data.comptes_ok < data.comptes) {
+        toast(`Stats actualisées (${data.comptes_ok}/${data.comptes} comptes : TikTok a bloqué les autres, réessaie dans 1 min)`);
+      } else toast(`Stats actualisées : ${data && data.posts != null ? data.posts + ' posts relevés' : 'ok'}`);
     } catch (x) {
       toast('Actualisation impossible : ' + (x.message || x));
     } finally {

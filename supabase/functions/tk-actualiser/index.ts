@@ -15,13 +15,13 @@
 //   « etat:direct »    mémoire interne (compteurs au début de chaque jour) ; aucune règle d'accès : illisible du site
 //
 // Appel : POST, soit avec la session d'un membre (Authorization: Bearer <jwt>), soit avec x-tk-cron: <TK_CRON>.
-// Au plus un vrai relevé toutes les 4 minutes ; sinon on renvoie juste l'heure du dernier.
+// Au plus un vrai relevé par minute ; sinon on renvoie juste l'heure du dernier.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const COMPTES: Record<string, string> = { fr: "voclyapp", en: "vocly.en", es: "vocly.es3", it: "vocly.es", de: "vocly.de" };
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 const JOURS_SUIVI = 7;          // posts suivis : moins de 7 jours
-const ATTENTE_S = 240;          // pas plus d'un relevé toutes les 4 min
+const ATTENTE_S = 60;           // pas plus d'un relevé par minute (5 pages TikTok par relevé)
 const POSTHOG = "https://eu.posthog.com/api/projects/165835/endpoints/installs_par_jour/run?version=1";
 const SEGMENTS = ["fr", "es", "it", "autres"];
 
