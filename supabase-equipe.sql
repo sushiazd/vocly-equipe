@@ -169,6 +169,7 @@ create policy tk_stats_lire on public.tk_stats for select to authenticated
 -- tk_codes : aucune règle, donc illisible depuis le site (seule la clé secrète du PC y touche)
 revoke all on public.tk_comptes, public.tk_membres, public.tk_codes, public.tk_carrousels, public.tk_stats from anon;
 revoke insert, update, delete on public.tk_comptes, public.tk_membres, public.tk_codes, public.tk_carrousels, public.tk_stats from authenticated;
+revoke all on public.tk_codes from authenticated;
 grant select on public.tk_comptes, public.tk_membres, public.tk_carrousels, public.tk_stats to authenticated;
 grant all on public.tk_comptes, public.tk_membres, public.tk_codes, public.tk_carrousels, public.tk_stats to service_role;
 
