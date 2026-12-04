@@ -194,6 +194,7 @@
     const G = S.stats.global || (S.stats.global = { jours: [], posts: [], installs: null });
     G.jours = G.jours || []; G.posts = G.posts || [];
     const byDay = {}; G.jours.forEach(j => { byDay[j.jour] = j; });
+    const jourD = (D.at || '').slice(0, 10), basePC = Object.assign({}, byDay[jourD] && byDay[jourD].vues);
     Object.entries(D.jours || {}).forEach(([d, vs]) => {
       let j = byDay[d]; if (!j) { j = byDay[d] = { jour: d, vues: {}, estime: {} }; G.jours.push(j); }
       j.vues = j.vues || {}; j.estime = j.estime || {};
@@ -204,6 +205,21 @@
     });
     G.jours.sort((a, b) => (a.jour < b.jour ? -1 : 1));
     const gp = {}; G.posts.forEach(p => { gp[p.id] = p; });
+    // Jour en cours : le PC a envoyé un total partiel du jour (jour TikTok = date UTC). Si son envoi et le relevé
+    // en ligne tombent le même jour, on ajoute ce que ses posts ont gagné depuis (et les posts sortis après lui).
+    const gain = {};
+    if (jourD && G.maj && new Date(G.maj).toISOString().slice(0, 10) === jourD && Date.parse(D.at) > Date.parse(G.maj)) {
+      (D.posts || []).forEach(p => {
+        const g = gp[p.id], avant = g ? g.vues : (parseLocal(p.poste_le) || 0) < Date.parse(G.maj) ? null : 0;
+        if (avant == null || p.vues == null || p.vues <= avant) return;
+        gain[p.compte] = (gain[p.compte] || 0) + p.vues - avant;
+      });
+      const j = byDay[jourD];
+      if (j && j.vues) Object.entries(gain).forEach(([c, g]) => {
+        if (basePC[c] == null || basePC[c] + g <= j.vues[c]) return;
+        j.vues[c] = basePC[c] + g; j.estime = j.estime || {}; j.estime[c] = true;
+      });
+    }
     (D.posts || []).forEach(p => {
       const g = gp[p.id];
       if (!g) G.posts.push({ id: p.id, compte: p.compte, poste_le: p.poste_le, vues: p.vues, completion: null, description: p.description, nom: null });
@@ -217,6 +233,8 @@
       Object.entries(D.jours || {}).forEach(([d, vs]) => {
         if (vs[c] != null && st.jours[d] == null && (st.estimes[d] == null || vs[c] > st.estimes[d])) st.estimes[d] = vs[c];
       });
+      const bj = byDay[jourD];   // même total du jour en cours que le graphique d'ensemble
+      if (gain[c] && bj && bj.vues && bj.vues[c] != null && st.jours[jourD] == null && (st.estimes[jourD] == null || bj.vues[c] > st.estimes[jourD])) st.estimes[jourD] = bj.vues[c];
       if (X.abonnes != null && X.at) {
         const d = X.at.slice(0, 10), last = st.abonnes[st.abonnes.length - 1];
         if (last && last[0] === d) last[1] = X.abonnes; else if (!last || last[0] < d) st.abonnes.push([d, X.abonnes]);
