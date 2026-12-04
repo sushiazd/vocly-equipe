@@ -223,7 +223,7 @@
     (D.posts || []).forEach(p => {
       const g = gp[p.id];
       if (!g) G.posts.push({ id: p.id, compte: p.compte, poste_le: p.poste_le, vues: p.vues, completion: null, description: p.description, nom: null });
-      else if (p.vues != null && (g.vues == null || p.vues > g.vues)) g.vues = p.vues;
+      else if (p.vues != null && (g.vues == null || p.vues > g.vues)) { if (g.vues_pc == null) g.vues_pc = g.vues; g.vues = p.vues; }
     });
     // À poster : vues des carrousels postés. Le PC relie un carrousel à son post par l'heure de publication ;
     // s'il ne l'a pas encore fait (« C'est posté » cliqué, PC éteint), on prend le post du compte le plus proche
@@ -234,7 +234,7 @@
       const p = car.poste && parHeure[car.compte + ' ' + car.poste.poste_le];
       if (!p) return;
       pris.add(p.id);
-      if (p.vues != null && (car.poste.vues == null || p.vues > car.poste.vues)) car.poste = Object.assign({}, car.poste, { vues: p.vues });
+      if (p.vues != null && (car.poste.vues == null || p.vues > car.poste.vues)) car.poste = Object.assign({}, car.poste, { vues: p.vues, vues_pc: car.poste.vues });
     });
     (S.cars || []).filter(car => car.etat !== 'poste' && car.marque_poste && !car.poste).forEach(car => {
       const m = Date.parse(car.marque_poste), ecart = p => Math.abs(m - (parseLocal(p.poste_le) || 0));
@@ -262,6 +262,7 @@
         let o = sp[p.id];
         if (!o) { o = { id: p.id, nom: null, poste_le: p.poste_le, completion: null, description: p.description, heures: [] }; st.posts.push(o); }
         else if (o.vues != null && p.vues != null && p.vues < o.vues) return;  // le PC a plus récent
+        if (o.vues != null && p.vues != null && p.vues > o.vues && o.vues_pc == null) o.vues_pc = o.vues;
         ['vues', 'likes', 'favoris', 'partages', 'commentaires'].forEach(f => { if (p[f] != null) o[f] = p[f]; });
         if (h != null && h >= 1 && h <= 72 && p.vues != null) {
           o.heures = (o.heures || []).slice();
@@ -427,7 +428,7 @@
       <div class="hero-body">
         <div class="chips">${multi() ? `<span class="chip">${dot(c.compte)}${esc(acc.court)} · ${esc(acc.nom)}</span>` : ''}<span class="chip ${w.cls === 'soon' ? 'when' : w.cls === 'late' ? 'late' : w.cls === 'done' ? 'done' : ''}">${esc(w.txt)}</span>${c.telecharge ? `<span class="chip">Téléchargé ${esc(ago(new Date(c.telecharge)))}</span>` : ''}</div>
         <h2>${esc(c.nom)}</h2>
-        ${c.etat === 'poste' && p.vues != null ? `<p class="facts"><span><b>${fmt(p.vues)}</b> vues</span><span><b>${pct(p.completion)}</b> vont jusqu’au bout</span></p>` : c.direct && c.direct.vues != null ? `<p class="facts"><span><b>${fmt(c.direct.vues)}</b> vues</span><span>le reste au prochain relevé du PC</span></p>` : ''}
+        ${c.etat === 'poste' && p.vues != null ? `<p class="facts"><span><b>${fmt(p.vues)}</b> vues</span><span${vieux(p) ? ` class="stale" title="Relevé par le PC quand le post avait ${fmt(p.vues_pc)} vues"` : ''}><b>${pct(p.completion)}</b> vont jusqu’au bout</span></p>` : c.direct && c.direct.vues != null ? `<p class="facts"><span><b>${fmt(c.direct.vues)}</b> vues</span><span>le reste au prochain relevé du PC</span></p>` : ''}
         <div class="actions">${posted && c.etat === 'poste' ? '' : prim}${posted && c.etat === 'poste' ? '' : sec}${mark}</div>
         <p class="progress" id="prog" role="status"></p>
         <div class="field"><div class="field-head"><b>Titre</b><span class="len">${[...titre].length}/90</span><span class="sp"></span><button type="button" class="mini" data-do="ctitre">Copier</button></div><p>${esc(titre)}</p></div>
@@ -626,6 +627,9 @@
   function sumDays(st, from, n) { let s = 0, any = false; for (let k = 0; k < n; k++) { const x = dayViews(st, addD(from, k)); if (x) { s += x.v; any = true; } } return any ? s : null; }
   function delta(a, b) { if (a == null || !b) return ''; const p = Math.round((a - b) / b * 100); return `<span class="${p >= 0 ? 'up' : 'down'}">${p >= 0 ? '+' : ''}${p} %</span> vs les 7 jours d’avant`; }
   const kpi = (k, v, s) => `<div class="kpi"><span class="k">${k}</span><span class="v">${v}</span>${s ? `<span class="s">${s}</span>` : ''}</div>`;
+  // Détails du PC (finition, likes, pays…) relevés quand le post avait nettement moins de vues que le compteur public
+  const vieux = p => p && p.vues_pc != null && p.vues != null && p.vues >= p.vues_pc * 1.25 + 100;
+  const tdPC = (p, v, cls = 'n') => vieux(p) ? `<td class="${cls} stale" title="Relevé par le PC quand le post avait ${fmt(p.vues_pc)} vues">${v}</td>` : `<td class="${cls}">${v}</td>`;
   const pName = p => (p.nom ? p.nom.split(' · ')[0] : '') || (p.description || '').replace(/\s+/g, ' ').slice(0, 28) || 'post';
   const pSub = p => p.nom && p.nom.includes(' · ') ? p.nom.split(' · ').slice(1).join(' · ').replace(/\s*\(auto\)$/, '') : (p.description || '').replace(/\s+/g, ' ');
   const spanSeg = () => `<div class="seg" role="group" aria-label="Période">${[14, 30, 90].map(n => `<button type="button" data-span="${n}" aria-pressed="${S.span === n}">${n} j</button>`).join('')}</div>`;
@@ -656,7 +660,7 @@
       <div class="chart" id="cDays"></div></section>`;
     h += `<div class="sec-head"><h2 class="sec">Les posts</h2><span class="count">${posts.length}</span><span class="sp"></span><span class="fine">Clique sur un post pour sa courbe et sa rétention.</span></div>
       <div class="panel tscroll" style="margin-top:0"><table class="t"><thead><tr><th>Post</th><th class="hide-s">Posté</th><th class="n">Vues</th><th class="n">Jusqu’au bout</th><th class="n hide-s">Likes</th><th class="n hide-s">Favoris</th><th class="n hide-s">Abonnés</th></tr></thead><tbody>
-      ${posts.map(p => `<tr class="click${S.open === p.id ? ' open' : ''}" data-post="${esc(p.id)}"><td><span class="pname">${esc(pName(p))}</span><span class="pdesc">${esc(pSub(p))}</span></td><td class="hide-s num">${esc(p.poste_le ? dShort(p.poste_le.slice(0, 10)) + ' ' + hm(p.poste_le.slice(11, 16)) : '')}</td><td class="n">${fmt(p.vues)}</td><td class="n">${pct(p.completion)}</td><td class="n hide-s">${fmt(p.likes)}</td><td class="n hide-s">${fmt(p.favoris)}</td><td class="n hide-s">${fmt(p.abonnes)}</td></tr>${S.open === p.id ? `<tr class="detail"><td colspan="7">${postDetail(p)}</td></tr>` : ''}`).join('') || '<tr><td colspan="7" class="fine">Aucun post sur les 60 derniers jours.</td></tr>'}
+      ${posts.map(p => `<tr class="click${S.open === p.id ? ' open' : ''}" data-post="${esc(p.id)}"><td><span class="pname">${esc(pName(p))}</span><span class="pdesc">${esc(pSub(p))}</span></td><td class="hide-s num">${esc(p.poste_le ? dShort(p.poste_le.slice(0, 10)) + ' ' + hm(p.poste_le.slice(11, 16)) : '')}</td><td class="n">${fmt(p.vues)}</td>${tdPC(p, pct(p.completion))}${tdPC(p, fmt(p.likes), 'n hide-s')}${tdPC(p, fmt(p.favoris), 'n hide-s')}${tdPC(p, fmt(p.abonnes), 'n hide-s')}</tr>${S.open === p.id ? `<tr class="detail"><td colspan="7">${postDetail(p)}</td></tr>` : ''}`).join('') || '<tr><td colspan="7" class="fine">Aucun post sur les 60 derniers jours.</td></tr>'}
       </tbody></table></div>`;
     box.innerHTML = h;
     const days = []; for (let k = S.span; k >= 1; k--) days.push(addD(t, -k)); if (st.estimes && st.estimes[t] != null) days.push(t);
@@ -665,7 +669,7 @@
     if (p) drawPost(p, id);
   }
   function postDetail(p) {
-    return `<div class="facts"><span>Temps moyen <b>${p.temps_moyen_s != null ? (Math.round(p.temps_moyen_s * 10) / 10).toLocaleString('fr-FR') + ' s' : '–'}</b></span><span>Pour toi <b>${pct(p.pour_toi)}</b></span><span>Partages <b>${fmt(p.partages)}</b></span><span>Commentaires <b>${fmt(p.commentaires)}</b></span>${p.top_pays ? `<span>Pays <b>${esc(p.top_pays.split(',').slice(0, 3).join(', '))}</b></span>` : ''}</div>
+    return `${vieux(p) ? `<p class="stale-note">Le site a relevé ${fmt(p.vues)} vues, mais le détail (jusqu’au bout, likes, temps moyen, pays, rétention) date du dernier relevé du PC, quand le post en avait ${fmt(p.vues_pc)}. TikTok ne le donne qu’au compte connecté : il se met à jour au prochain relevé de Stats TikTok.</p>` : ''}<div class="facts${vieux(p) ? ' stale' : ''}"><span>Temps moyen <b>${p.temps_moyen_s != null ? (Math.round(p.temps_moyen_s * 10) / 10).toLocaleString('fr-FR') + ' s' : '–'}</b></span><span>Pour toi <b>${pct(p.pour_toi)}</b></span><span>Partages <b>${fmt(p.partages)}</b></span><span>Commentaires <b>${fmt(p.commentaires)}</b></span>${p.top_pays ? `<span>Pays <b>${esc(p.top_pays.split(',').slice(0, 3).join(', '))}</b></span>` : ''}</div>
       <div class="two"><div><h4>Vues cumulées, heure par heure</h4><div class="chart" id="cCurve"></div></div><div><h4>Part des gens encore là, slide par slide</h4><div class="chart" id="cRet"></div></div></div>`;
   }
   function drawPost(p, id) {
@@ -719,7 +723,7 @@
       <div class="panel tscroll" style="margin-top:0"><table class="t"><thead><tr><th>Compte</th><th class="n">Vues</th><th class="n">Posts</th><th class="n hide-s">Vues par post</th><th class="hide-s">Meilleur post</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     h += `<div class="sec-head"><h2 class="sec">Top posts de la semaine</h2></div>
       <div class="panel tscroll" style="margin-top:0"><table class="t"><thead><tr><th>Post</th><th class="hide-s">Posté</th><th class="n">Vues</th><th class="n">Jusqu’au bout</th></tr></thead><tbody>
-      ${p7.slice(0, 8).map(p => `<tr><td>${dot(p.compte)} <span class="pname">${esc(pName(p))}</span><span class="pdesc">${esc(pSub(p))}</span></td><td class="hide-s num">${esc(p.poste_le ? dShort(p.poste_le.slice(0, 10)) : '')}</td><td class="n">${fmt(p.vues)}</td><td class="n">${pct(p.completion)}</td></tr>`).join('') || '<tr><td colspan="4" class="fine">Pas de post cette semaine.</td></tr>'}
+      ${p7.slice(0, 8).map(p => `<tr><td>${dot(p.compte)} <span class="pname">${esc(pName(p))}</span><span class="pdesc">${esc(pSub(p))}</span></td><td class="hide-s num">${esc(p.poste_le ? dShort(p.poste_le.slice(0, 10)) : '')}</td><td class="n">${fmt(p.vues)}</td>${tdPC(p, pct(p.completion))}</tr>`).join('') || '<tr><td colspan="4" class="fine">Pas de post cette semaine.</td></tr>'}
       </tbody></table></div>`;
     box.innerHTML = h;
     const days = []; for (let k = S.span; k >= 1; k--) days.push(addD(t, -k)); if (byDay[t]) days.push(t);
