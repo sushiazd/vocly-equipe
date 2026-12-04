@@ -3,7 +3,9 @@
    - Connexion Supabase (mêmes comptes que Prepa01, même domaine : la session est partagée).
    - Un membre entre une fois son code d'équipe (rpc tk_rejoindre) ; il voit ensuite les carrousels
      et les stats de ses comptes TikTok, plus les stats d'ensemble.
-   - Tout est en lecture seule : le PC du propriétaire envoie carrousels et stats (equipe_site.py).
+   - Le PC du propriétaire envoie carrousels et stats (equipe_site.py). Le bouton « Actualiser » (et une tâche
+     GitHub toutes les heures) lance la fonction Supabase tk-actualiser : vues, likes, abonnés et installs relus
+     en ligne, PC éteint ; fusion() les mêle aux données du PC.
    ===================================================================== */
 (function () {
   'use strict';
@@ -155,7 +157,7 @@
     route();
   }
   async function route() {
-    $('me').hidden = !S.user;
+    $('me').hidden = !S.user; $('refreshBtn').hidden = true;
     if (!S.user) { $('majChip').textContent = ''; show('vLogin'); return; }
     const { data, error } = await sb.rpc('tk_moi');
     if (error) { show('vLoad'); $('vLoad').innerHTML = `<div class="empty"><b>Le site n’est pas encore prêt</b>${esc(error.message)}</div>`; return; }
@@ -177,19 +179,98 @@
     const err = c.error || k.error || s.error; if (err) throw err;
     S.comptes = c.data || []; S.cars = k.data || [];
     S.stats = {}; (s.data || []).forEach(r => { S.stats[r.id] = Object.assign({}, r.data, { maj: r.maj }); });
+    fusion();
     if (S.sel !== 'tous' && !mine().some(a => a.id === S.sel)) S.sel = 'tous';
     const covers = S.cars.flatMap(car => (car.slides || []).map((_, i) => prev(car, i)));
     await sign(covers);
     majChip();
   }
+  // Relevé en ligne (fonction tk-actualiser, sans le PC) : lignes « direct » et « direct:<compte> ».
+  // On le mêle aux données du PC sans jamais écraser ce que seul le PC sait (vues exactes d'un jour donné par
+  // TikTok Studio, finition, rétention) : compteurs publics plus grands = plus récents, jours manquants = estimés.
+  function fusion() {
+    const D = S.stats.direct;
+    if (!D) return;
+    const G = S.stats.global || (S.stats.global = { jours: [], posts: [], installs: null });
+    G.jours = G.jours || []; G.posts = G.posts || [];
+    const byDay = {}; G.jours.forEach(j => { byDay[j.jour] = j; });
+    Object.entries(D.jours || {}).forEach(([d, vs]) => {
+      let j = byDay[d]; if (!j) { j = byDay[d] = { jour: d, vues: {}, estime: {} }; G.jours.push(j); }
+      j.vues = j.vues || {}; j.estime = j.estime || {};
+      Object.entries(vs).forEach(([c, v]) => {
+        if (j.vues[c] != null && !j.estime[c]) return;               // jour exact donné par TikTok : on garde
+        if (j.vues[c] == null || v > j.vues[c]) { j.vues[c] = v; j.estime[c] = true; }
+      });
+    });
+    G.jours.sort((a, b) => (a.jour < b.jour ? -1 : 1));
+    const gp = {}; G.posts.forEach(p => { gp[p.id] = p; });
+    (D.posts || []).forEach(p => {
+      const g = gp[p.id];
+      if (!g) G.posts.push({ id: p.id, compte: p.compte, poste_le: p.poste_le, vues: p.vues, completion: null, description: p.description, nom: null });
+      else if (p.vues != null && (g.vues == null || p.vues > g.vues)) g.vues = p.vues;
+    });
+    if (D.installs && (!G.installs || (D.installs.maj || '') > (G.installs.maj || ''))) G.installs = D.installs;
+    Object.keys(S.stats).filter(k => k.startsWith('direct:')).forEach(k => {
+      const c = k.slice(7), X = S.stats[k];
+      const st = S.stats['compte:' + c] || (S.stats['compte:' + c] = { jours: {}, estimes: {}, posts: [], abonnes: [] });
+      st.jours = st.jours || {}; st.estimes = st.estimes || {}; st.posts = st.posts || []; st.abonnes = st.abonnes || [];
+      Object.entries(D.jours || {}).forEach(([d, vs]) => {
+        if (vs[c] != null && st.jours[d] == null && (st.estimes[d] == null || vs[c] > st.estimes[d])) st.estimes[d] = vs[c];
+      });
+      if (X.abonnes != null && X.at) {
+        const d = X.at.slice(0, 10), last = st.abonnes[st.abonnes.length - 1];
+        if (last && last[0] === d) last[1] = X.abonnes; else if (!last || last[0] < d) st.abonnes.push([d, X.abonnes]);
+      }
+      const sp = {}; st.posts.forEach(p => { sp[p.id] = p; });
+      (X.posts || []).forEach(p => {
+        const h = X.at ? Math.round((Date.parse(X.at) - (parseLocal(p.poste_le) || 0)) / 36e5) : null;
+        let o = sp[p.id];
+        if (!o) { o = { id: p.id, nom: null, poste_le: p.poste_le, completion: null, description: p.description, heures: [] }; st.posts.push(o); }
+        else if (o.vues != null && p.vues != null && p.vues < o.vues) return;  // le PC a plus récent
+        ['vues', 'likes', 'favoris', 'partages', 'commentaires'].forEach(f => { if (p[f] != null) o[f] = p[f]; });
+        if (h != null && h >= 1 && h <= 72 && p.vues != null) {
+          o.heures = (o.heures || []).slice();
+          const lastH = o.heures.length ? o.heures[o.heures.length - 1][0] : 0;
+          if (h > lastH) o.heures.push([h, p.vues]);
+        }
+      });
+      st.posts.sort((a, b) => ((a.poste_le || '') < (b.poste_le || '') ? 1 : -1));
+    });
+  }
   function majChip() {
-    const t = [...S.cars.map(c => c.maj), ...Object.values(S.stats).map(s => s.maj)].filter(Boolean).map(x => new Date(x)).sort((a, b) => b - a)[0];
+    const pc = [...S.cars.map(c => c.maj), ...Object.entries(S.stats).filter(([k]) => !k.startsWith('direct')).map(([, s]) => s.maj)]
+      .filter(Boolean).map(x => new Date(x)).sort((a, b) => b - a)[0];
+    const web = S.stats.direct && S.stats.direct.maj ? new Date(S.stats.direct.maj) : null;
+    const t = [pc, web].filter(Boolean).sort((a, b) => b - a)[0];
     const el = $('majChip');
+    $('refreshBtn').hidden = !S.moi || $('vApp').hidden;
     if (!t) { el.textContent = ''; return; }
     el.textContent = 'Mis à jour ' + ago(t);
     el.className = 'sync ' + (Date.now() - t > 6 * 3600 * 1000 ? 'old' : 'ok');
-    el.title = 'Dernier envoi depuis le PC : ' + t.toLocaleString('fr-FR');
+    el.title = (pc ? 'Dernier envoi du PC : ' + pc.toLocaleString('fr-FR') : 'Rien reçu du PC') +
+      (web ? '\nDernier relevé en ligne (vues, likes, abonnés, installs) : ' + web.toLocaleString('fr-FR') : '');
   }
+  // Bouton « Actualiser » : relevé en ligne tout de suite (vues, likes, abonnés, installs), PC allumé ou pas
+  $('refreshBtn').addEventListener('click', async () => {
+    const b = $('refreshBtn');
+    if (b.disabled) return;
+    b.disabled = true; b.classList.add('spin');
+    try {
+      const { data, error } = await sb.functions.invoke('tk-actualiser', { body: {} });
+      if (error) {
+        let m = error.message || String(error);
+        try { const j = await error.context.json(); if (j && j.error) m = j.error; } catch (e) { /* pas de détail */ }
+        throw new Error(m);
+      }
+      await load(true); renderNav(); renderTab(true);
+      if (data && data.deja) toast(`Déjà à jour (relevé il y a moins de 4 min)`);
+      else toast(`Stats actualisées : ${data && data.posts != null ? data.posts + ' posts relevés' : 'ok'}`);
+    } catch (x) {
+      toast('Actualisation impossible : ' + (x.message || x));
+    } finally {
+      b.disabled = false; b.classList.remove('spin');
+    }
+  });
   // rafraîchit en silence toutes les minutes (pas pendant un téléchargement ni la visionneuse)
   setInterval(async () => {
     if (document.hidden || !S.moi || !(S.moi.comptes || []).length || S.busy || !$('viewer').hidden || $('vApp').hidden) return;

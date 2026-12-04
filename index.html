@@ -252,6 +252,8 @@ table.t tr.open td{background:var(--pen-soft)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;padding:12px 18px;border-radius:12px;background:var(--ink);color:var(--paper);font:600 14px/1.3 var(--sans);box-shadow:var(--shadow);max-width:calc(100vw - 32px)}
 .spin{display:inline-block;width:16px;height:16px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-3px}
 @keyframes sp{to{transform:rotate(360deg)}}
+#refreshBtn.spin svg{animation:sp .9s linear infinite}
+#refreshBtn:disabled{cursor:default;opacity:.7}
 @media (max-width:720px){ .topbar{padding:0 16px} main{margin-top:26px;padding:0 16px} .brand small{display:none} .acc{padding:20px} .htabs{display:flex;width:100%} .htabs button{flex:1;padding:0 8px} .panel{padding:16px} }
 @media (max-width:420px){ .sync{display:none} }
 @media (prefers-reduced-motion:reduce){ .card,.tool{transition:none} .card:hover{transform:none} }
@@ -262,6 +264,7 @@ table.t tr.open td{background:var(--pen-soft)}
   <div class="brand"><span class="brand-mark" aria-hidden="true">V</span><div><strong>Équipe TikTok</strong><small>Vocly · carrousels et stats</small></div></div>
   <div class="top-actions">
     <span class="sync" id="majChip"></span>
+    <button type="button" class="icon-btn" id="refreshBtn" aria-label="Actualiser les stats" title="Actualiser les stats (vues, likes, abonnés, installs) sans attendre le PC" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
     <div class="me" id="me" hidden>
       <button type="button" class="me-btn" id="meBtn" aria-haspopup="true" aria-expanded="false"><span id="meName"></span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
       <div class="me-menu" id="meMenu" hidden>

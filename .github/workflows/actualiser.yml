@@ -1,0 +1,19 @@
+# Toutes les heures : relevé en ligne des stats TikTok (vues, likes, abonnés) et des installs PostHog,
+# même PC éteint. Appelle la fonction Supabase tk-actualiser avec le secret TK_CRON.
+name: Actualiser les stats
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+jobs:
+  actualiser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Relevé
+        env:
+          TK_CRON: ${{ secrets.TK_CRON }}
+        run: |
+          r=$(curl -sS -m 150 -X POST -H "x-tk-cron: $TK_CRON" https://xqcqxoowyijerohgtmtu.supabase.co/functions/v1/tk-actualiser)
+          echo "$r" | head -c 2000
+          echo "$r" | grep -q '"error"' && exit 1 || true

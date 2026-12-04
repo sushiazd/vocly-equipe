@@ -164,7 +164,11 @@ create policy tk_carrousels_lire on public.tk_carrousels for select to authentic
 
 drop policy if exists tk_stats_lire on public.tk_stats;
 create policy tk_stats_lire on public.tk_stats for select to authenticated
-  using ((id = 'global' and public.tk_membre()) or (id like 'compte:%' and public.tk_voit(substr(id, 8))));
+  using ((id in ('global', 'direct') and public.tk_membre())
+      or (id like 'compte:%' and public.tk_voit(substr(id, 8)))
+      or (id like 'direct:%' and public.tk_voit(substr(id, 8))));
+-- « direct » / « direct:<compte> » : écrites par la fonction tk-actualiser (relevé public sans le PC) ;
+-- « etat:direct » (sa mémoire interne) ne correspond à aucune règle : illisible depuis le site.
 
 -- tk_codes : aucune règle, donc illisible depuis le site (seule la clé secrète du PC y touche)
 revoke all on public.tk_comptes, public.tk_membres, public.tk_codes, public.tk_carrousels, public.tk_stats from anon;
